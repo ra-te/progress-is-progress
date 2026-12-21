@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="blue-green">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Progress is Progress</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ambient Aurora Glassmorphism Canvas -->
+  <div class="ambient-canvas" aria-hidden="true">
+    <div class="aurora-orb orb-1"></div>
+    <div class="aurora-orb orb-2"></div>
+    <div class="aurora-orb orb-3"></div>
+    <div class="aurora-orb orb-4"></div>
+    <div class="ambient-grain"></div>
+  </div>
+
+  <!-- Main Desktop App Shell -->
+  <div class="app-shell">
+    <!-- Top Gradient Glass Cover Strip -->
+    <header class="cover-banner" id="coverBanner">
+      <div class="cover-gradient"></div>
+      <div class="cover-sheen"></div>
+      <div class="cover-vignette"></div>
+
+      <!-- Backdrop Mood Switcher -->
+      <div class="backdrop-switcher glass-pill" role="group" aria-label="Backdrop gradient theme">
+        <button type="button" class="theme-chip" data-theme-choice="blue-green" title="Blue-Green Gradient">
+          <span class="theme-dot dot-blue-green"></span>
+          <span>Blue-Green</span>
+        </button>
+        <button type="button" class="theme-chip" data-theme-choice="purples" title="Purples Gradient">
+          <span class="theme-dot dot-purples"></span>
+          <span>Purples</span>
+        </button>
+        <button type="button" class="theme-chip" data-theme-choice="reds" title="Reds Gradient">
+          <span class="theme-dot dot-reds"></span>
+          <span>Reds</span>
+        </button>
+        <button type="button" class="theme-chip" data-theme-choice="prism" title="Prism Blend">
+          <span class="theme-dot dot-prism"></span>
+          <span>Prism</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace Container -->
+    <main class="workspace">
+      <!-- Page Identity Header -->
+      <section class="page-header">
+        <button type="button" class="toggle-desc-btn" id="toggleDescBtn">
+          <svg class="icon-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.35" />
+            <path d="M8 7.2V11.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+            <circle cx="8" cy="4.9" r="0.85" fill="currentColor" />
+          </svg>
+          <span id="toggleDescLabel">Hide description</span>
+        </button>
+
+        <div class="title-row">
+          <button type="button" class="page-icon-btn" id="pageIconBtn" title="Change icon" aria-label="Change page icon">
+            <span id="pageIconSvg"></span>
+          </button>
+          <div
+            id="pageTitle"
+            class="page-title"
+            contenteditable="true"
+            spellcheck="false"
+            role="textbox"
+            aria-label="Page title"
+            data-placeholder="Untitled"
+          >To-Do</div>
+        </div>
+
+        <div class="page-description-wrap" id="pageDescriptionWrap">
+          <div
+            id="pageDescription"
+            class="page-description"
+            contenteditable="true"
+            spellcheck="false"
+            role="textbox"
+            aria-label="Page description"
+            data-placeholder="Add a motto or note..."
+          ></div>
+        </div>
+      </section>
+
+      <!-- Compact Frosted-Glass Toolbar -->
+      <section class="toolbar glass-panel" aria-label="Task filters and actions">
+        <div class="toolbar-left">
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" />
+              <path d="M12.2 12.2L15.6 15.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            <input
+              type="text"
+              id="searchInput"
+              class="search-input"
+              placeholder="Search tasks, locations..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" id="clearSearchBtn" class="search-clear-btn hidden" title="Clear search" aria-label="Clear search">
+              <svg viewBox="0 0 14 14" fill="none"><path d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </button>
+            <kbd class="kbd-hint" id="searchKbdHint">Ctrl+F</kbd>
+          </div>
+
+          <div class="filter-bar" id="filterBar">
+            <button type="button" class="filter-btn" data-filter="status" id="filterBtn-status">
+              <span>Status</span>
+              <span class="filter-badge hidden"></span>
+              <svg class="chevron-xs" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="filter-btn" data-filter="priority" id="filterBtn-priority">
+              <span>Priority</span>
+              <span class="filter-badge hidden"></span>
+              <svg class="chevron-xs" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="filter-btn" data-filter="task_type" id="filterBtn-task_type">
+              <span>Task Type</span>
+              <span class="filter-badge hidden"></span>
+              <svg class="chevron-xs" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="filter-btn" data-filter="location" id="filterBtn-location">
+              <span>Location</span>
+              <span class="filter-badge hidden"></span>
+              <svg class="chevron-xs" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="filter-btn" data-filter="effort_level" id="filterBtn-effort_level">
+              <span>Effort</span>
+              <span class="filter-badge hidden"></span>
+              <svg class="chevron-xs" viewBox="0 0 12 12" fill="none"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+
+            <button type="button" class="toggle-completed-btn" id="hideCompletedBtn" aria-pressed="false" title="Hide tasks marked as completed">
+              <span class="toggle-dot"></span>
+              <span>Hide completed</span>
+            </button>
+
+            <button type="button" class="reset-filters-btn hidden" id="resetFiltersBtn">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="toolbar-right">
+          <button type="button" class="new-task-btn" id="newTaskBtn" title="Create new task (Ctrl+N)">
+            <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 3V13M3 8H13" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span>New Task</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Main Frosted-Glass All Tasks Table -->
+      <section class="table-card glass-panel" aria-label="All Tasks">
+        <div class="table-scroll" id="tableScroll">
+          <table class="task-table" id="taskTable">
+            <colgroup id="tableColGroup"></colgroup>
+            <thead>
+              <tr id="tableHeaderRow"></tr>
+            </thead>
+            <tbody id="taskTableBody"></tbody>
+          </table>
+
+          <!-- Clean Empty State -->
+          <div class="empty-state hidden" id="emptyState">
+            <div class="empty-orb">
+              <svg viewBox="0 0 36 36" fill="none">
+                <path d="M9.5 18.8L15.2 24.5L26.8 11.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <h2 class="empty-title" id="emptyTitle">Your canvas is clear</h2>
+            <p class="empty-subtitle" id="emptySubtitle">
+              Add your first task with <kbd>Ctrl+N</kbd> or click <strong>+ New Task</strong> above.
+            </p>
+            <button type="button" class="empty-action-btn" id="emptyActionBtn">+ New Task</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Floating Popover Root (Tag Picker, Option Manager, Date Picker, Filters, Icon Picker, Context Menu, Autocomplete) -->
+  <div id="popoverRoot" class="popover-root"></div>
+
+  <!-- Modal Backdrop & Container (3-Step New Task Wizard & Task Detail Popover) -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" aria-hidden="true">
+    <div id="modalContainer" class="modal-container" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Undo Toast Container -->
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
