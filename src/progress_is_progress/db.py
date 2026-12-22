@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import sqlite3
@@ -11,6 +12,33 @@ from pathlib import Path
 from typing import Any
 
 VALID_FIELDS = ("status", "priority", "task_type", "effort_level")
+VALID_THEMES = ("green", "blue", "purple", "red")
+LEGACY_THEME_MAP = {
+    "blue-green": "green",
+    "prism": "green",
+    "purples": "purple",
+    "reds": "red",
+}
+
+COVER_MIME_TO_EXT = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+    "image/bmp": ".bmp",
+    "image/avif": ".avif",
+}
+COVER_EXT_TO_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+    ".avif": "image/avif",
+}
+MAX_COVER_BYTES = 15 * 1024 * 1024  # 15 MB safety cap
 
 FIELD_TO_TASK_COLUMN = {
     "status": "status_id",
@@ -46,8 +74,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "page_title": "To-Do",
     "page_icon": "check",
     "page_description": "Small steps still move you forward.",
-    "show_description": True,
-    "backdrop_theme": "blue-green",
+    "backdrop_theme": "green",
+    "cover_image": None,
+    "cover_position": 50,
     "hide_completed": False,
     "sort_by": "due_date",
     "sort_dir": "asc",
@@ -71,6 +100,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DATA_URL_RE = re.compile(r"^data:(image/[a-zA-Z0-9.+-]+);base64,(.+)$", re.DOTALL)
 
 
 def _utc_now_iso() -> str:
@@ -258,6 +288,8 @@ class Database:
             ).fetchall()
             for row in rows:
                 key = row["key"]
+                if key not in DEFAULT_SETTINGS:
+                    continue
                 try:
                     val = json.loads(row["value"])
                 except json.JSONDecodeError:
@@ -266,6 +298,17 @@ class Database:
                     merged[key].update(val)
                 else:
                     merged[key] = val
+            # Migrate any legacy theme values cleanly to the 4 single colorways
+            theme = merged.get("backdrop_theme")
+            if theme in LEGACY_THEME_MAP:
+                merged["backdrop_theme"] = LEGACY_THEME_MAP[theme]
+            elif theme not in VALID_THEMES:
+                merged["backdrop_theme"] = "green"
+            pos = merged.get("cover_position")
+            try:
+                merged["cover_position"] = max(0, min(100, int(pos)))
+            except (TypeError, ValueError):
+                merged["cover_position"] = 50
             return merged
 
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
@@ -277,13 +320,13 @@ class Database:
             for key, value in patch.items():
                 if key not in allowed_keys:
                     continue
-                if key == "backdrop_theme" and value not in (
-                    "blue-green",
-                    "purples",
-                    "reds",
-                    "prism",
-                ):
-                    raise ValueError(f"Unsupported backdrop_theme: {value!r}")
+                if key == "backdrop_theme":
+                    if value in LEGACY_THEME_MAP:
+                        value = LEGACY_THEME_MAP[value]
+                    if value not in VALID_THEMES:
+                        raise ValueError(f"Unsupported backdrop_theme: {value!r}")
+                if key == "cover_position":
+                    value = max(0, min(100, int(round(float(value)))))
                 if isinstance(current.get(key), dict) and isinstance(value, dict):
                     updated_dict = dict(current[key])
                     updated_dict.update(value)
@@ -298,6 +341,67 @@ class Database:
             self._conn.commit()
             return self.get_settings()
 
+    def get_cover_image_data_url(self) -> str | None:
+        with self._lock:
+            filename = self.get_settings().get("cover_image")
+            if not filename or not isinstance(filename, str):
+                return None
+            # Restrict strictly to a direct child file inside db_path.parent
+            safe_name = Path(filename).name
+            cover_path = self.db_path.parent / safe_name
+            if not cover_path.is_file():
+                return None
+            mime = COVER_EXT_TO_MIME.get(cover_path.suffix.lower())
+            if not mime:
+                return None
+            raw = cover_path.read_bytes()
+            encoded = base64.b64encode(raw).decode("ascii")
+            return f"data:{mime};base64,{encoded}"
+
+    def save_cover_image(self, data_url: str) -> dict[str, Any]:
+        if not isinstance(data_url, str):
+            raise ValueError("Invalid image payload.")
+        match = _DATA_URL_RE.match(data_url.strip())
+        if not match:
+            raise ValueError("Unsupported image format. Please choose a PNG, JPG, WebP, GIF, or BMP image.")
+        mime = match.group(1).lower()
+        ext = COVER_MIME_TO_EXT.get(mime)
+        if not ext:
+            raise ValueError(f"Unsupported image type: {mime}")
+        try:
+            raw = base64.b64decode(match.group(2), validate=True)
+        except Exception as exc:
+            raise ValueError("Could not decode image data.") from exc
+        if not raw:
+            raise ValueError("Selected image file is empty.")
+        if len(raw) > MAX_COVER_BYTES:
+            raise ValueError("Image is larger than 15 MB. Please choose a smaller image.")
+
+        with self._lock:
+            # Remove any previously saved cover image files
+            for existing in self.db_path.parent.glob("cover.*"):
+                if existing.is_file():
+                    existing.unlink(missing_ok=True)
+            filename = f"cover{ext}"
+            target = self.db_path.parent / filename
+            target.write_bytes(raw)
+            settings = self.update_settings({"cover_image": filename, "cover_position": 50})
+            return {
+                "settings": settings,
+                "cover_image_data_url": self.get_cover_image_data_url(),
+            }
+
+    def remove_cover_image(self) -> dict[str, Any]:
+        with self._lock:
+            for existing in self.db_path.parent.glob("cover.*"):
+                if existing.is_file():
+                    existing.unlink(missing_ok=True)
+            settings = self.update_settings({"cover_image": None, "cover_position": 50})
+            return {
+                "settings": settings,
+                "cover_image_data_url": None,
+            }
+
     def get_state(self) -> dict[str, Any]:
         with self._lock:
             return {
@@ -305,6 +409,7 @@ class Database:
                 "options": self.get_all_options(),
                 "settings": self.get_settings(),
                 "locations": self.get_locations(),
+                "cover_image_data_url": self.get_cover_image_data_url(),
             }
 
     # ------------------------------------------------------------------

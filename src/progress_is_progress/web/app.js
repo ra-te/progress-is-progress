@@ -120,13 +120,17 @@
       page_title: "To-Do",
       page_icon: "check",
       page_description: "Small steps still move you forward.",
-      show_description: true,
-      backdrop_theme: "blue-green",
+      backdrop_theme: "green",
+      cover_image: null,
+      cover_position: 50,
       hide_completed: false,
       sort_by: "due_date",
       sort_dir: "asc",
       column_widths: {},
     },
+    coverImageDataUrl: null,
+    isRepositioningCover: false,
+    coverDragPos: 50,
     searchQuery: "",
     filters: {
       status: new Set(),
@@ -356,18 +360,57 @@
   }
 
   // ------------------------------------------------------------------------
-  // Header & Theme Rendering
+  // Header, Cover Image & Colorway Rendering
   // ------------------------------------------------------------------------
 
+  const VALID_THEMES = new Set(["green", "blue", "purple", "red"]);
+
   function applyTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme || "blue-green");
+    const resolved = VALID_THEMES.has(theme) ? theme : "green";
+    document.documentElement.setAttribute("data-theme", resolved);
     document.querySelectorAll(".theme-chip").forEach((chip) => {
-      chip.classList.toggle("active", chip.dataset.themeChoice === theme);
+      chip.classList.toggle("active", chip.dataset.themeChoice === resolved);
     });
   }
 
+  function renderCoverBanner() {
+    const banner = document.getElementById("coverBanner");
+    const img = document.getElementById("coverImage");
+    const emptyBtn = document.getElementById("coverEmptyUploadBtn");
+    const controls = document.getElementById("coverControls");
+    const repoControls = document.getElementById("coverRepositionControls");
+    const repoHint = document.getElementById("coverRepositionHint");
+
+    const hasImage = Boolean(state.coverImageDataUrl);
+    banner.classList.toggle("no-image", !hasImage);
+    banner.classList.toggle("repositioning", state.isRepositioningCover);
+
+    if (hasImage) {
+      if (img.src !== state.coverImageDataUrl) {
+        img.src = state.coverImageDataUrl;
+      }
+      const pos = state.isRepositioningCover
+        ? state.coverDragPos
+        : Number(state.settings.cover_position ?? 50);
+      img.style.objectPosition = `50% ${pos}%`;
+      img.classList.remove("hidden");
+      emptyBtn.classList.add("hidden");
+      controls.classList.toggle("hidden", state.isRepositioningCover);
+      repoControls.classList.toggle("hidden", !state.isRepositioningCover);
+      repoHint.classList.toggle("hidden", !state.isRepositioningCover);
+    } else {
+      img.removeAttribute("src");
+      img.classList.add("hidden");
+      emptyBtn.classList.remove("hidden");
+      controls.classList.add("hidden");
+      repoControls.classList.add("hidden");
+      repoHint.classList.add("hidden");
+    }
+  }
+
   function renderHeader() {
-    applyTheme(state.settings.backdrop_theme || "blue-green");
+    applyTheme(state.settings.backdrop_theme || "green");
+    renderCoverBanner();
 
     const iconKey = PAGE_ICONS[state.settings.page_icon] ? state.settings.page_icon : "check";
     document.getElementById("pageIconSvg").innerHTML = PAGE_ICONS[iconKey];
@@ -381,16 +424,37 @@
     if (document.activeElement !== descEl) {
       descEl.textContent = state.settings.page_description || "";
     }
+  }
 
-    const showDesc = state.settings.show_description !== false;
-    document.getElementById("pageDescriptionWrap").classList.toggle("collapsed", !showDesc);
-    document.getElementById("toggleDescLabel").textContent = showDesc
-      ? "Hide description"
-      : "Show description";
+  function handleCoverFileSelected(file) {
+    if (!file) return;
+    if (!file.type || !file.type.startsWith("image/")) {
+      showErrorToast("Please choose an image file (PNG, JPG, WebP, GIF, or BMP).");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      showErrorToast("Image is larger than 15 MB. Please pick a smaller image.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const dataUrl = String(reader.result || "");
+        const res = await callApi("upload_cover_image", dataUrl);
+        state.settings = res.settings;
+        state.coverImageDataUrl = res.cover_image_data_url;
+        state.isRepositioningCover = false;
+        renderCoverBanner();
+      } catch (err) {
+        showErrorToast(err.message);
+      }
+    };
+    reader.onerror = () => showErrorToast("Could not read selected image file.");
+    reader.readAsDataURL(file);
   }
 
   function bindHeaderEvents() {
-    // Backdrop theme switcher
+    // Colorway switcher (Green, Blue, Purple, Red)
     document.querySelectorAll(".theme-chip").forEach((chip) => {
       chip.addEventListener("click", async () => {
         const theme = chip.dataset.themeChoice;
@@ -405,17 +469,94 @@
       });
     });
 
-    // Toggle description
-    document.getElementById("toggleDescBtn").addEventListener("click", async () => {
-      const next = !(state.settings.show_description !== false);
-      state.settings.show_description = next;
-      renderHeader();
+    // Cover image upload, drag-and-drop, reposition, remove
+    const banner = document.getElementById("coverBanner");
+    const fileInput = document.getElementById("coverFileInput");
+    const openPicker = () => {
+      fileInput.value = "";
+      fileInput.click();
+    };
+
+    document.getElementById("coverEmptyUploadBtn").addEventListener("click", openPicker);
+    document.getElementById("changeCoverBtn").addEventListener("click", openPicker);
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files[0]) {
+        handleCoverFileSelected(fileInput.files[0]);
+      }
+    });
+
+    banner.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      banner.classList.add("drag-over");
+    });
+    banner.addEventListener("dragleave", () => {
+      banner.classList.remove("drag-over");
+    });
+    banner.addEventListener("drop", (e) => {
+      e.preventDefault();
+      banner.classList.remove("drag-over");
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) handleCoverFileSelected(file);
+    });
+
+    document.getElementById("removeCoverBtn").addEventListener("click", async () => {
       try {
-        const res = await callApi("update_settings", { show_description: next });
+        const res = await callApi("remove_cover_image");
+        state.settings = res.settings;
+        state.coverImageDataUrl = null;
+        state.isRepositioningCover = false;
+        renderCoverBanner();
+      } catch (err) {
+        showErrorToast(err.message);
+      }
+    });
+
+    document.getElementById("repositionCoverBtn").addEventListener("click", () => {
+      state.isRepositioningCover = true;
+      state.coverDragPos = Number(state.settings.cover_position ?? 50);
+      renderCoverBanner();
+    });
+
+    document.getElementById("cancelRepositionBtn").addEventListener("click", () => {
+      state.isRepositioningCover = false;
+      renderCoverBanner();
+    });
+
+    document.getElementById("saveRepositionBtn").addEventListener("click", async () => {
+      const nextPos = Math.round(state.coverDragPos);
+      state.settings.cover_position = nextPos;
+      state.isRepositioningCover = false;
+      renderCoverBanner();
+      try {
+        const res = await callApi("update_settings", { cover_position: nextPos });
         state.settings = res.settings;
       } catch (err) {
         showErrorToast(err.message);
       }
+    });
+
+    banner.addEventListener("mousedown", (e) => {
+      if (!state.isRepositioningCover) return;
+      if (e.target.closest("button")) return;
+      e.preventDefault();
+      const startY = e.clientY;
+      const startPos = state.coverDragPos;
+      const bannerH = Math.max(80, banner.getBoundingClientRect().height);
+
+      const onMove = (moveEvt) => {
+        const deltaPct = ((moveEvt.clientY - startY) / bannerH) * 100;
+        // Dragging mouse down reveals higher part of image (smaller Y%)
+        state.coverDragPos = Math.max(0, Math.min(100, startPos - deltaPct));
+        const img = document.getElementById("coverImage");
+        img.style.objectPosition = `50% ${state.coverDragPos.toFixed(1)}%`;
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
     });
 
     // Editable page icon picker
@@ -2770,6 +2911,7 @@
       state.options = data.options || state.options;
       state.settings = data.settings || state.settings;
       state.locations = data.locations || [];
+      state.coverImageDataUrl = data.cover_image_data_url || null;
     } catch (err) {
       showErrorToast("Failed to load local database: " + err.message);
     }

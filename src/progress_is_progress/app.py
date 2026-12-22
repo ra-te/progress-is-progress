@@ -194,7 +194,7 @@ def run_app(debug: bool = False) -> None:
     start_kwargs: dict[str, Any] = {
         "http_server": True,
         "debug": debug,
-        "private_mode": False,
+        "private_mode": True,
     }
     if sys.platform == "win32":
         start_kwargs["gui"] = "edgechromium"

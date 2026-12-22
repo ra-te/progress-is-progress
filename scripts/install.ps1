@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Install Progress is Progress locally and add a Windows Start Menu shortcut
-    ready to right-click -> "Pin to Start".
+    Install Progress is Progress locally and add a Start Menu shortcut named
+    "Progress" ready to right-click -> "Pin to Start".
 #>
 param(
     [switch]$Uninstall
@@ -10,18 +10,22 @@ param(
 $ErrorActionPreference = "Stop"
 
 $AppDisplayName = "Progress is Progress"
+$ShortcutName = "Progress"
 $ExeName = "ProgressIsProgress.exe"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $DistDir = Join-Path $RepoRoot "dist\ProgressIsProgress"
 $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\ProgressIsProgress"
 $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
-$ShortcutPath = Join-Path $StartMenuDir "$AppDisplayName.lnk"
+$ShortcutPath = Join-Path $StartMenuDir "$ShortcutName.lnk"
+$LegacyShortcutPath = Join-Path $StartMenuDir "$AppDisplayName.lnk"
 
 if ($Uninstall) {
     Get-Process -Name "ProgressIsProgress" -ErrorAction SilentlyContinue | Stop-Process -Force
-    if (Test-Path $ShortcutPath) {
-        Remove-Item $ShortcutPath -Force
-        Write-Host "Removed Start Menu shortcut: $ShortcutPath" -ForegroundColor Yellow
+    foreach ($lnk in @($ShortcutPath, $LegacyShortcutPath)) {
+        if (Test-Path $lnk) {
+            Remove-Item $lnk -Force
+            Write-Host "Removed Start Menu shortcut: $lnk" -ForegroundColor Yellow
+        }
     }
     if (Test-Path $InstallDir) {
         Remove-Item $InstallDir -Recurse -Force
@@ -57,6 +61,11 @@ if (-not (Test-Path $InstalledIcon)) {
     $InstalledIcon = $InstalledExe
 }
 
+# Clean up any older long-named Start Menu shortcut
+if (Test-Path $LegacyShortcutPath) {
+    Remove-Item $LegacyShortcutPath -Force
+}
+
 Write-Host "Creating Start Menu shortcut at $ShortcutPath ..." -ForegroundColor Cyan
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
@@ -73,5 +82,5 @@ Write-Host "  Start Menu:   $ShortcutPath" -ForegroundColor Gray
 Write-Host "  Local DB:     $env:APPDATA\ProgressIsProgress\tasks.db" -ForegroundColor Gray
 Write-Host ""
 Write-Host "To pin to your Windows Start screen:" -ForegroundColor Cyan
-Write-Host "  1. Open Start and search for 'Progress is Progress'"
+Write-Host "  1. Open Start and search for 'Progress'"
 Write-Host "  2. Right-click the app -> 'Pin to Start' (or 'Pin to taskbar')"

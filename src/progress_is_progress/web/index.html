@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="blue-green">
+<html lang="en" data-theme="green">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Progress is Progress</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body>
   <!-- Ambient Aurora Glassmorphism Canvas -->
@@ -18,30 +18,62 @@
 
   <!-- Main Desktop App Shell -->
   <div class="app-shell">
-    <!-- Top Gradient Glass Cover Strip -->
-    <header class="cover-banner" id="coverBanner">
-      <div class="cover-gradient"></div>
-      <div class="cover-sheen"></div>
-      <div class="cover-vignette"></div>
+    <!-- Top Uploadable Cover Image Banner (shadow-free) -->
+    <header class="cover-banner no-image" id="coverBanner">
+      <img id="coverImage" class="cover-image hidden" alt="" draggable="false" />
+      <input
+        type="file"
+        id="coverFileInput"
+        class="hidden"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif"
+      />
 
-      <!-- Backdrop Mood Switcher -->
-      <div class="backdrop-switcher glass-pill" role="group" aria-label="Backdrop gradient theme">
-        <button type="button" class="theme-chip" data-theme-choice="blue-green" title="Blue-Green Gradient">
-          <span class="theme-dot dot-blue-green"></span>
-          <span>Blue-Green</span>
+      <!-- Empty Banner Upload Prompt -->
+      <button type="button" class="cover-empty-prompt" id="coverEmptyUploadBtn" title="Upload a cover image (or drop an image here)">
+        <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.35" />
+          <circle cx="5.6" cy="6.2" r="1.1" fill="currentColor" />
+          <path d="M2.6 11.4L6.2 8.2L8.9 10.6L10.8 8.9L13.4 11.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>Upload cover image</span>
+      </button>
+
+      <!-- Reposition Instruction Pill (only shown during reposition drag) -->
+      <div class="cover-reposition-hint glass-pill hidden" id="coverRepositionHint">
+        Drag image vertically to reposition
+      </div>
+
+      <!-- Colorway Switcher (4 single colors, Green default) -->
+      <div class="backdrop-switcher glass-pill" role="group" aria-label="Colorway">
+        <button type="button" class="theme-chip" data-theme-choice="green" title="Green colorway">
+          <span class="theme-dot dot-green"></span>
+          <span>Green</span>
         </button>
-        <button type="button" class="theme-chip" data-theme-choice="purples" title="Purples Gradient">
-          <span class="theme-dot dot-purples"></span>
-          <span>Purples</span>
+        <button type="button" class="theme-chip" data-theme-choice="blue" title="Blue colorway">
+          <span class="theme-dot dot-blue"></span>
+          <span>Blue</span>
         </button>
-        <button type="button" class="theme-chip" data-theme-choice="reds" title="Reds Gradient">
-          <span class="theme-dot dot-reds"></span>
-          <span>Reds</span>
+        <button type="button" class="theme-chip" data-theme-choice="purple" title="Purple colorway">
+          <span class="theme-dot dot-purple"></span>
+          <span>Purple</span>
         </button>
-        <button type="button" class="theme-chip" data-theme-choice="prism" title="Prism Blend">
-          <span class="theme-dot dot-prism"></span>
-          <span>Prism</span>
+        <button type="button" class="theme-chip" data-theme-choice="red" title="Red colorway">
+          <span class="theme-dot dot-red"></span>
+          <span>Red</span>
         </button>
+      </div>
+
+      <!-- Cover Image Action Controls (shown on hover when an image is uploaded) -->
+      <div class="cover-controls glass-pill hidden" id="coverControls">
+        <button type="button" class="cover-ctrl-btn" id="changeCoverBtn">Change cover</button>
+        <button type="button" class="cover-ctrl-btn" id="repositionCoverBtn">Reposition</button>
+        <button type="button" class="cover-ctrl-btn danger" id="removeCoverBtn">Remove</button>
+      </div>
+
+      <!-- Reposition Confirm Controls -->
+      <div class="cover-controls glass-pill hidden" id="coverRepositionControls">
+        <button type="button" class="cover-ctrl-btn" id="cancelRepositionBtn">Cancel</button>
+        <button type="button" class="cover-ctrl-btn primary" id="saveRepositionBtn">Save position</button>
       </div>
     </header>
 
@@ -49,15 +81,6 @@
     <main class="workspace">
       <!-- Page Identity Header -->
       <section class="page-header">
-        <button type="button" class="toggle-desc-btn" id="toggleDescBtn">
-          <svg class="icon-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.35" />
-            <path d="M8 7.2V11.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-            <circle cx="8" cy="4.9" r="0.85" fill="currentColor" />
-          </svg>
-          <span id="toggleDescLabel">Hide description</span>
-        </button>
-
         <div class="title-row">
           <button type="button" class="page-icon-btn" id="pageIconBtn" title="Change icon" aria-label="Change page icon">
             <span id="pageIconSvg"></span>
@@ -196,6 +219,6 @@
   <!-- Undo Toast Container -->
   <div id="toastRoot" class="toast-root" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

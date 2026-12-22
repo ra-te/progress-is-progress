@@ -122,3 +122,17 @@ class DesktopApi:
             return self._ok({"settings": settings})
         except Exception as exc:
             return self._err(exc)
+
+    def upload_cover_image(self, data_url: str) -> dict[str, Any]:
+        try:
+            result = self._db.save_cover_image(data_url)
+            return self._ok(result)
+        except Exception as exc:
+            return self._err(exc)
+
+    def remove_cover_image(self) -> dict[str, Any]:
+        try:
+            result = self._db.remove_cover_image()
+            return self._ok(result)
+        except Exception as exc:
+            return self._err(exc)

@@ -50,7 +50,10 @@ def test_initial_clean_state_and_defaults(api: DesktopApi) -> None:
     # Default settings
     settings = data["settings"]
     assert settings["page_title"] == "To-Do"
-    assert settings["backdrop_theme"] == "blue-green"
+    assert settings["backdrop_theme"] == "green"
+    assert settings["cover_image"] is None
+    assert settings["cover_position"] == 50
+    assert data["cover_image_data_url"] is None
     assert settings["sort_by"] == "due_date"
     assert settings["sort_dir"] == "asc"
 
@@ -184,27 +187,71 @@ def test_editable_options_all_fields_reorder_and_delete_clear(api: DesktopApi) -
     assert [p["id"] for p in reordered["data"]["options"]["priority"]] == reversed_ids
 
 
-def test_settings_persistence_and_validation(api: DesktopApi) -> None:
+def test_settings_persistence_legacy_migration_and_validation(api: DesktopApi) -> None:
     res = api.update_settings(
         {
-            "backdrop_theme": "prism",
+            "backdrop_theme": "purple",
             "page_title": "Semester Tasks",
-            "show_description": False,
+            "cover_position": 72,
             "column_widths": {"name": 310},
         }
     )
     assert res["ok"] is True
     settings = res["data"]["settings"]
-    assert settings["backdrop_theme"] == "prism"
+    assert settings["backdrop_theme"] == "purple"
     assert settings["page_title"] == "Semester Tasks"
-    assert settings["show_description"] is False
+    assert settings["cover_position"] == 72
     # Partial merge preserves other default column widths
     assert settings["column_widths"]["name"] == 310
     assert settings["column_widths"]["status"] == 146
 
+    # All 4 single-color colorways work
+    for theme in ("green", "blue", "purple", "red"):
+        ok = api.update_settings({"backdrop_theme": theme})
+        assert ok["ok"] is True
+        assert ok["data"]["settings"]["backdrop_theme"] == theme
+
+    # Legacy theme values migrate cleanly
+    mig = api.update_settings({"backdrop_theme": "blue-green"})
+    assert mig["ok"] is True
+    assert mig["data"]["settings"]["backdrop_theme"] == "green"
+
     # Invalid backdrop theme rejected
     bad = api.update_settings({"backdrop_theme": "neon-rainbow"})
     assert bad["ok"] is False
+
+
+def test_cover_image_upload_reposition_and_remove(api: DesktopApi, db: Database) -> None:
+    # Minimal valid 1x1 PNG base64
+    tiny_png = (
+        "data:image/png;base64,"
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    up = api.upload_cover_image(tiny_png)
+    assert up["ok"] is True
+    assert up["data"]["settings"]["cover_image"] == "cover.png"
+    assert up["data"]["cover_image_data_url"] == tiny_png
+    assert (db.db_path.parent / "cover.png").is_file()
+
+    # Reposition clamps cleanly to 0..100
+    pos = api.update_settings({"cover_position": 25})
+    assert pos["ok"] is True
+    assert pos["data"]["settings"]["cover_position"] == 25
+
+    # State returns saved cover image
+    st = api.get_state()["data"]
+    assert st["cover_image_data_url"] == tiny_png
+
+    # Invalid payload rejected
+    bad = api.upload_cover_image("not-an-image")
+    assert bad["ok"] is False
+
+    # Remove deletes file and clears setting
+    rem = api.remove_cover_image()
+    assert rem["ok"] is True
+    assert rem["data"]["settings"]["cover_image"] is None
+    assert rem["data"]["cover_image_data_url"] is None
+    assert not (db.db_path.parent / "cover.png").exists()
 
 
 def test_web_assets_are_100_percent_offline() -> None:
