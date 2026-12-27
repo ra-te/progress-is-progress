@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -265,3 +267,151 @@ def test_web_assets_are_100_percent_offline() -> None:
     for filename in ("index.html", "styles.css", "app.js"):
         content = (web_dir / filename).read_text(encoding="utf-8")
         assert not url_pattern.search(content), f"Found external URL in {filename}"
+
+
+def test_frontend_waits_for_pywebview_two_stage_bridge_injection() -> None:
+    """Regression test: pywebview injects window.pywebview={api:{}} first, then
+    populates api methods in finish.js. On cold boot the gap can exceed 40ms."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js not installed")
+
+    import webview
+
+    repo_root = Path(__file__).resolve().parent.parent
+    app_js = repo_root / "src" / "progress_is_progress" / "web" / "app.js"
+    webview_js_dir = Path(webview.__file__).resolve().parent / "js"
+    api_js = webview_js_dir / "api.js"
+    finish_js = webview_js_dir / "finish.js"
+
+    harness = r"""
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const [appJsPath, apiJsPath, finishJsPath] = process.argv.slice(1);
+const appJs = fs.readFileSync(appJsPath, 'utf8');
+const apiJs = fs.readFileSync(apiJsPath, 'utf8')
+  .replace('%(token)s', 'tok')
+  .replace('%(platform)s', 'edgechromium');
+const finishJs = fs.readFileSync(finishJsPath, 'utf8')
+  .replace('%(functions)s', JSON.stringify([{ func: 'get_state', params: [] }]));
+
+function runCase({ stage1BeforeDom, stageGapMs }) {
+  return new Promise((resolve) => {
+    const errors = [];
+    const apiCalls = [];
+    const domListeners = new Map();
+    const winListeners = new Map();
+    const timers = new Set();
+
+    const makeEl = (id = '') => ({
+      id, dataset: {}, style: {}, value: '', textContent: '', innerHTML: '',
+      classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+      setAttribute() {}, removeAttribute() {}, getAttribute() { return null; },
+      addEventListener() {}, removeEventListener() {},
+      querySelector() { return makeEl(); }, querySelectorAll() { return []; },
+      appendChild(child) {
+        if (id === 'toastRoot' && child.innerHTML && child.innerHTML.includes('Failed to load local database')) {
+          errors.push(child.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+        }
+        return child;
+      },
+      remove() {}, focus() {}, select() {}, blur() {},
+      getBoundingClientRect() { return { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 }; },
+    });
+    const byId = new Map();
+    const getEl = (id) => { if (!byId.has(id)) byId.set(id, makeEl(id)); return byId.get(id); };
+    const addL = (m, e, fn) => { if (!m.has(e)) m.set(e, new Set()); m.get(e).add(fn); };
+    const remL = (m, e, fn) => { if (m.has(e)) m.get(e).delete(fn); };
+    const fire = (m, evt) => {
+      const list = m.get(typeof evt === 'string' ? evt : evt.type);
+      if (list) for (const fn of Array.from(list)) fn(evt);
+    };
+
+    const sandbox = {
+      console,
+      CustomEvent: class CustomEvent { constructor(t) { this.type = t; } },
+      Event: class Event { constructor(t) { this.type = t; } },
+      Node: class Node {},
+      Window: class Window {},
+      setTimeout(fn, ms) { const id = globalThis.setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; },
+      clearTimeout(id) { timers.delete(id); globalThis.clearTimeout(id); },
+      setInterval(fn, ms) { const id = globalThis.setInterval(fn, ms); timers.add(id); return id; },
+      clearInterval(id) { timers.delete(id); globalThis.clearInterval(id); },
+      document: {
+        documentElement: makeEl('html'), body: makeEl('body'), activeElement: null,
+        getElementById: getEl, querySelector: () => makeEl(), querySelectorAll: () => [],
+        createElement: (tag) => makeEl(tag),
+        addEventListener: (e, fn) => addL(domListeners, e, fn),
+        removeEventListener: (e, fn) => remL(domListeners, e, fn),
+      },
+      innerWidth: 1360, innerHeight: 850,
+      addEventListener: (e, fn) => addL(winListeners, e, fn),
+      removeEventListener: (e, fn) => remL(winListeners, e, fn),
+      dispatchEvent: (evt) => fire(winListeners, evt),
+      chrome: {
+        webview: {
+          postMessage([funcName, _params, callId]) {
+            apiCalls.push(funcName);
+            const payload = JSON.stringify({
+              ok: true,
+              data: {
+                tasks: [], options: { status: [], priority: [], task_type: [], effort_level: [] },
+                settings: { backdrop_theme: 'green', column_widths: {} },
+                locations: [], cover_image_data_url: null,
+              },
+            });
+            globalThis.setTimeout(() => {
+              const cb = sandbox.window.pywebview._returnValuesCallbacks[funcName]?.[callId];
+              if (cb) cb({ isError: false, value: payload });
+            }, 5);
+          },
+        },
+      },
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    const ctx = vm.createContext(sandbox);
+    vm.runInContext(appJs, ctx, { filename: 'app.js' });
+
+    if (stage1BeforeDom) {
+      vm.runInContext(apiJs, ctx, { filename: 'pywebview/api.js' });
+      fire(domListeners, { type: 'DOMContentLoaded' });
+      globalThis.setTimeout(() => vm.runInContext(finishJs, ctx, { filename: 'pywebview/finish.js' }), stageGapMs);
+    } else {
+      fire(domListeners, { type: 'DOMContentLoaded' });
+      globalThis.setTimeout(() => {
+        vm.runInContext(apiJs, ctx, { filename: 'pywebview/api.js' });
+        globalThis.setTimeout(() => vm.runInContext(finishJs, ctx, { filename: 'pywebview/finish.js' }), stageGapMs);
+      }, 10);
+    }
+
+    globalThis.setTimeout(() => {
+      for (const id of timers) { globalThis.clearTimeout(id); globalThis.clearInterval(id); }
+      resolve({ errors, apiCalls });
+    }, stageGapMs + 140);
+  });
+}
+
+(async () => {
+  const cases = [
+    { name: 'warm_boot', stage1BeforeDom: false, stageGapMs: 0 },
+    { name: 'cold_boot_gap', stage1BeforeDom: false, stageGapMs: 120 },
+    { name: 'stage1_before_dom_cold', stage1BeforeDom: true, stageGapMs: 120 },
+  ];
+  for (const c of cases) {
+    const res = await runCase(c);
+    if (res.errors.length > 0 || !res.apiCalls.includes('get_state')) {
+      console.error(`Case ${c.name} failed: errors=${JSON.stringify(res.errors)} calls=${JSON.stringify(res.apiCalls)}`);
+      process.exit(1);
+    }
+  }
+})();
+"""
+    proc = subprocess.run(
+        [node, "-e", harness, "--", str(app_js), str(api_js), str(finish_js)],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert proc.returncode == 0, f"Bridge startup race failed:\n{proc.stderr}\n{proc.stdout}"

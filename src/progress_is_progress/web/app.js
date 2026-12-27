@@ -148,7 +148,62 @@
   // Bridge to Python (pywebview.api or local HTTP test harness)
   // ------------------------------------------------------------------------
 
+  function isBridgeReady(method = "get_state") {
+    if (window.__PIP_HTTP_BRIDGE__) return true;
+    return Boolean(
+      window.pywebview &&
+      window.pywebview.api &&
+      typeof window.pywebview.api[method] === "function"
+    );
+  }
+
+  function waitForBridge(method = "get_state", timeoutMs = 15000) {
+    return new Promise((resolve, reject) => {
+      if (isBridgeReady(method)) {
+        resolve();
+        return;
+      }
+
+      let settled = false;
+      let timer = null;
+      let timeoutId = null;
+
+      const cleanup = () => {
+        if (timer !== null) {
+          clearInterval(timer);
+          timer = null;
+        }
+        if (timeoutId !== null) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        window.removeEventListener("pywebviewready", checkReady);
+      };
+
+      const checkReady = () => {
+        if (settled) return;
+        if (isBridgeReady(method)) {
+          settled = true;
+          cleanup();
+          resolve();
+        }
+      };
+
+      window.addEventListener("pywebviewready", checkReady);
+      timer = setInterval(checkReady, 40);
+      timeoutId = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error("Desktop bridge is not ready."));
+      }, timeoutMs);
+    });
+  }
+
   async function callApi(method, ...args) {
+    if (!isBridgeReady(method)) {
+      await waitForBridge(method);
+    }
     let response;
     if (window.pywebview && window.pywebview.api && typeof window.pywebview.api[method] === "function") {
       response = await window.pywebview.api[method](...args);
@@ -166,28 +221,6 @@
       throw new Error((response && response.error) || "Unknown error");
     }
     return response.data;
-  }
-
-  function waitForBridge() {
-    return new Promise((resolve) => {
-      if ((window.pywebview && window.pywebview.api) || window.__PIP_HTTP_BRIDGE__) {
-        resolve();
-        return;
-      }
-      const onReady = () => {
-        window.removeEventListener("pywebviewready", onReady);
-        resolve();
-      };
-      window.addEventListener("pywebviewready", onReady);
-      // Fallback probe in case event already fired
-      const timer = setInterval(() => {
-        if ((window.pywebview && window.pywebview.api) || window.__PIP_HTTP_BRIDGE__) {
-          clearInterval(timer);
-          window.removeEventListener("pywebviewready", onReady);
-          resolve();
-        }
-      }, 40);
-    });
   }
 
   // ------------------------------------------------------------------------
@@ -2904,8 +2937,8 @@
     bindToolbarEvents();
     bindGlobalEvents();
 
-    await waitForBridge();
     try {
+      await waitForBridge("get_state");
       const data = await callApi("get_state");
       state.tasks = data.tasks || [];
       state.options = data.options || state.options;
