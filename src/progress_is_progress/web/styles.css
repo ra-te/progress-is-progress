@@ -360,36 +360,74 @@ button {
   border-radius: var(--radius-pill);
 }
 
-.backdrop-switcher {
+.banner-menu-btn {
   position: absolute;
   top: 14px;
-  right: 24px;
+  right: 22px;
   z-index: 3;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 4px;
+  justify-content: center;
+  color: rgba(242, 246, 255, 0.86);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.banner-menu-btn:hover,
+.banner-menu-btn.active {
+  color: #FFFFFF;
+  background: rgba(16, 19, 32, 0.78);
+  border-color: var(--accent-primary);
+}
+
+.banner-menu-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.banner-menu-popover {
+  width: 248px;
+  padding: 10px;
+}
+
+.banner-menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.banner-menu-section + .banner-menu-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.banner-menu-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 4px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
 .cover-controls {
   position: absolute;
   bottom: 12px;
-  right: 24px;
+  right: 22px;
   z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 3px;
-  opacity: 0;
-  transform: translateY(3px);
-  transition: opacity 0.16s ease, transform 0.16s ease;
-}
-
-.cover-banner:hover .cover-controls,
-.cover-banner.repositioning .cover-controls,
-.cover-controls:focus-within {
-  opacity: 1;
-  transform: translateY(0);
 }
 
 .cover-ctrl-btn {
@@ -424,13 +462,16 @@ button {
 .theme-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  font-size: 12px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
   font-weight: 500;
-  color: rgba(242, 246, 255, 0.74);
-  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  color: rgba(242, 246, 255, 0.78);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .theme-chip:hover {
@@ -440,14 +481,16 @@ button {
 
 .theme-chip.active {
   color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--accent-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
 }
 
 .theme-dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
+  flex-shrink: 0;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.32);
 }
 
@@ -1113,28 +1156,30 @@ tr:hover .cell-placeholder {
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  height: 25px;
-  padding: 0 9px;
+  min-height: 28px;
+  padding: 3px 10px;
   border-radius: 7px;
   font-size: 12.5px;
   font-weight: 500;
-  line-height: 1;
+  line-height: 1.38;
   border: 1px solid transparent;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   transition: filter 0.14s ease, transform 0.14s ease;
 }
 
 .tag-pill.is-status {
   border-radius: var(--radius-pill);
-  padding: 0 10px 0 8px;
+  padding: 3px 11px 3px 9px;
 }
 
 .tag-pill-text {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.38;
+  padding: 0 0 1px;
 }
 
 .tag-dot {
@@ -2097,10 +2142,11 @@ tr:hover .row-action-btn,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 11px;
+  padding: 6px 12px;
   border-radius: 9px;
   font-size: 12.5px;
   font-weight: 500;
+  line-height: 1.38;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
@@ -2373,7 +2419,7 @@ tr:hover .row-action-btn,
   .cover-banner {
     height: 128px;
   }
-  .backdrop-switcher,
+  .banner-menu-btn,
   .cover-controls {
     right: 14px;
   }

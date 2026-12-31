@@ -101,6 +101,8 @@
     copy: '<svg viewBox="0 0 16 16" fill="none"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6" stroke="currentColor" stroke-width="1.35"/><path d="M10.5 5.5V3.9C10.5 3.1 9.9 2.5 9.1 2.5H3.9C3.1 2.5 2.5 3.1 2.5 3.9V9.1C2.5 9.9 3.1 10.5 3.9 10.5H5.5" stroke="currentColor" stroke-width="1.35"/></svg>',
     chevLeft: '<svg viewBox="0 0 14 14" fill="none"><path d="M8.5 3.2L4.8 7L8.5 10.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     chevRight: '<svg viewBox="0 0 14 14" fill="none"><path d="M5.5 3.2L9.2 7L5.5 10.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    image: '<svg viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.35"/><circle cx="5.6" cy="6.2" r="1.1" fill="currentColor"/><path d="M2.6 11.4L6.2 8.2L8.9 10.6L10.8 8.9L13.4 11.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    moveVert: '<svg viewBox="0 0 16 16" fill="none"><path d="M8 2.2V13.8M8 2.2L5.5 4.7M8 2.2L10.5 4.7M8 13.8L5.5 11.3M8 13.8L10.5 11.3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
 
   // ------------------------------------------------------------------------
@@ -280,7 +282,8 @@
 
   function renderTagPillHtml(option, isStatus = false) {
     if (!option) return "";
-    const st = computeTagStyles(option.color);
+    const effectiveColor = option.field === "task_type" ? "neutral" : option.color;
+    const st = computeTagStyles(effectiveColor);
     const dotHtml = isStatus
       ? `<span class="tag-dot" style="background:${st.dot};box-shadow:0 0 8px ${st.dotGlow};"></span>`
       : "";
@@ -328,6 +331,7 @@
   }
 
   function getNextAutoColor(field) {
+    if (field === "task_type") return "neutral";
     const existing = state.options[field] || [];
     return AUTO_NEW_COLORS[existing.length % AUTO_NEW_COLORS.length];
   }
@@ -410,7 +414,6 @@
     const banner = document.getElementById("coverBanner");
     const img = document.getElementById("coverImage");
     const emptyBtn = document.getElementById("coverEmptyUploadBtn");
-    const controls = document.getElementById("coverControls");
     const repoControls = document.getElementById("coverRepositionControls");
     const repoHint = document.getElementById("coverRepositionHint");
 
@@ -428,14 +431,12 @@
       img.style.objectPosition = `50% ${pos}%`;
       img.classList.remove("hidden");
       emptyBtn.classList.add("hidden");
-      controls.classList.toggle("hidden", state.isRepositioningCover);
       repoControls.classList.toggle("hidden", !state.isRepositioningCover);
       repoHint.classList.toggle("hidden", !state.isRepositioningCover);
     } else {
       img.removeAttribute("src");
       img.classList.add("hidden");
       emptyBtn.classList.remove("hidden");
-      controls.classList.add("hidden");
       repoControls.classList.add("hidden");
       repoHint.classList.add("hidden");
     }
@@ -486,32 +487,148 @@
     reader.readAsDataURL(file);
   }
 
-  function bindHeaderEvents() {
-    // Colorway switcher (Green, Blue, Purple, Red)
-    document.querySelectorAll(".theme-chip").forEach((chip) => {
-      chip.addEventListener("click", async () => {
-        const theme = chip.dataset.themeChoice;
-        state.settings.backdrop_theme = theme;
-        applyTheme(theme);
-        try {
-          const res = await callApi("update_settings", { backdrop_theme: theme });
-          state.settings = res.settings;
-        } catch (err) {
-          showErrorToast(err.message);
-        }
-      });
-    });
+  function openBannerMenuPopover(anchorRect, openCoverPicker) {
+    const menuBtn = document.getElementById("bannerMenuBtn");
+    const pop = document.createElement("div");
+    pop.className = "glass-popover banner-menu-popover";
+    pop.dataset.popoverKind = "banner-menu";
 
-    // Cover image upload, drag-and-drop, reposition, remove
+    const THEMES = [
+      { id: "green", label: "Green", dot: "dot-green" },
+      { id: "blue", label: "Blue", dot: "dot-blue" },
+      { id: "purple", label: "Purple", dot: "dot-purple" },
+      { id: "red", label: "Red", dot: "dot-red" },
+    ];
+
+    const renderMenu = () => {
+      const currentTheme = VALID_THEMES.has(state.settings.backdrop_theme)
+        ? state.settings.backdrop_theme
+        : "green";
+      const hasCover = Boolean(state.coverImageDataUrl);
+
+      const themeBtns = THEMES.map(
+        (t) => `
+          <button type="button" class="theme-chip${t.id === currentTheme ? " active" : ""}" data-theme-choice="${t.id}">
+            <span class="theme-dot ${t.dot}"></span>
+            <span>${t.label}</span>
+          </button>
+        `
+      ).join("");
+
+      const coverActions = hasCover
+        ? `
+          <button type="button" class="context-item" id="menuChangeCover">${SVG.image}<span>Change cover image</span></button>
+          <button type="button" class="context-item" id="menuRepositionCover">${SVG.moveVert}<span>Reposition image</span></button>
+          <button type="button" class="context-item danger" id="menuRemoveCover">${SVG.trash}<span>Remove cover image</span></button>
+        `
+        : `
+          <button type="button" class="context-item" id="menuUploadCover">${SVG.image}<span>Upload cover image</span></button>
+        `;
+
+      pop.innerHTML = `
+        <div class="banner-menu-section">
+          <div class="banner-menu-label">Color Theme</div>
+          <div class="theme-grid">${themeBtns}</div>
+        </div>
+        <div class="banner-menu-section">
+          <div class="banner-menu-label">Cover Image</div>
+          <div>${coverActions}</div>
+        </div>
+      `;
+
+      pop.querySelectorAll(".theme-chip").forEach((chip) => {
+        chip.addEventListener("click", async () => {
+          const theme = chip.dataset.themeChoice;
+          state.settings.backdrop_theme = theme;
+          applyTheme(theme);
+          renderMenu();
+          try {
+            const res = await callApi("update_settings", { backdrop_theme: theme });
+            state.settings = res.settings;
+          } catch (err) {
+            showErrorToast(err.message);
+          }
+        });
+      });
+
+      const uploadBtn = pop.querySelector("#menuUploadCover");
+      if (uploadBtn) {
+        uploadBtn.addEventListener("click", () => {
+          closePopover();
+          openCoverPicker();
+        });
+      }
+
+      const changeBtn = pop.querySelector("#menuChangeCover");
+      if (changeBtn) {
+        changeBtn.addEventListener("click", () => {
+          closePopover();
+          openCoverPicker();
+        });
+      }
+
+      const repoBtn = pop.querySelector("#menuRepositionCover");
+      if (repoBtn) {
+        repoBtn.addEventListener("click", () => {
+          closePopover();
+          state.isRepositioningCover = true;
+          state.coverDragPos = Number(state.settings.cover_position ?? 50);
+          renderCoverBanner();
+        });
+      }
+
+      const removeBtn = pop.querySelector("#menuRemoveCover");
+      if (removeBtn) {
+        removeBtn.addEventListener("click", async () => {
+          closePopover();
+          try {
+            const res = await callApi("remove_cover_image");
+            state.settings = res.settings;
+            state.coverImageDataUrl = null;
+            state.isRepositioningCover = false;
+            renderCoverBanner();
+          } catch (err) {
+            showErrorToast(err.message);
+          }
+        });
+      }
+    };
+
+    renderMenu();
+    menuBtn.classList.add("active");
+    menuBtn.setAttribute("aria-expanded", "true");
+    openPopover(anchorRect, pop, {
+      align: "right",
+      onClose: () => {
+        menuBtn.classList.remove("active");
+        menuBtn.setAttribute("aria-expanded", "false");
+      },
+    });
+  }
+
+  function bindHeaderEvents() {
+    // Cover image upload, drag-and-drop, reposition, and collapsed sandwich menu
     const banner = document.getElementById("coverBanner");
     const fileInput = document.getElementById("coverFileInput");
+    const menuBtn = document.getElementById("bannerMenuBtn");
     const openPicker = () => {
       fileInput.value = "";
       fileInput.click();
     };
 
+    menuBtn.addEventListener("mousedown", (e) => {
+      e.stopPropagation();
+    });
+    menuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (state.activePopover && state.activePopover.el.dataset.popoverKind === "banner-menu") {
+        closePopover();
+        return;
+      }
+      openBannerMenuPopover(menuBtn.getBoundingClientRect(), openPicker);
+    });
+
     document.getElementById("coverEmptyUploadBtn").addEventListener("click", openPicker);
-    document.getElementById("changeCoverBtn").addEventListener("click", openPicker);
 
     fileInput.addEventListener("change", () => {
       if (fileInput.files && fileInput.files[0]) {
@@ -531,24 +648,6 @@
       banner.classList.remove("drag-over");
       const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (file) handleCoverFileSelected(file);
-    });
-
-    document.getElementById("removeCoverBtn").addEventListener("click", async () => {
-      try {
-        const res = await callApi("remove_cover_image");
-        state.settings = res.settings;
-        state.coverImageDataUrl = null;
-        state.isRepositioningCover = false;
-        renderCoverBanner();
-      } catch (err) {
-        showErrorToast(err.message);
-      }
-    });
-
-    document.getElementById("repositionCoverBtn").addEventListener("click", () => {
-      state.isRepositioningCover = true;
-      state.coverDragPos = Number(state.settings.cover_position ?? 50);
-      renderCoverBanner();
     });
 
     document.getElementById("cancelRepositionBtn").addEventListener("click", () => {
@@ -1520,6 +1619,7 @@
   function openTagPickerPopover({ field, anchorRect, taskId }) {
     const isManageOnly = taskId === null;
     const isStatus = field === "status";
+    const allowColors = field !== "task_type";
     const taskProp = FIELD_TASK_PROP[field];
 
     const pop = document.createElement("div");
@@ -1597,12 +1697,8 @@
                 `
                 : "";
 
-            editorHtml = `
-              <div class="option-editor-panel">
-                <div>
-                  <label class="editor-field-label">Name</label>
-                  <input type="text" class="editor-text-input" id="editOptName" value="${escapeHtml(editDraft.name)}" autocomplete="off" spellcheck="false" />
-                </div>
+            const colorSectionHtml = allowColors
+              ? `
                 <div>
                   <label class="editor-field-label">Color</label>
                   <div class="swatch-grid">${swatchHtml}</div>
@@ -1611,6 +1707,16 @@
                     <span class="custom-color-hex">${escapeHtml(editDraft.color === "neutral" ? "Neutral Glass" : editDraft.color.toUpperCase())}</span>
                   </div>
                 </div>
+              `
+              : "";
+
+            editorHtml = `
+              <div class="option-editor-panel">
+                <div>
+                  <label class="editor-field-label">Name</label>
+                  <input type="text" class="editor-text-input" id="editOptName" value="${escapeHtml(editDraft.name)}" autocomplete="off" spellcheck="false" />
+                </div>
+                ${colorSectionHtml}
                 ${completedToggleHtml}
                 ${errorMsg ? `<div class="editor-error">${escapeHtml(errorMsg)}</div>` : ""}
                 ${deleteWarningHtml}
@@ -1635,7 +1741,7 @@
                 <div class="option-row-actions">
                   <button type="button" class="mini-icon-btn" data-move-up="${opt.id}" title="Move up" ${globalIndex === 0 || trimmed ? "disabled" : ""}>${SVG.up}</button>
                   <button type="button" class="mini-icon-btn" data-move-down="${opt.id}" title="Move down" ${globalIndex === options.length - 1 || trimmed ? "disabled" : ""}>${SVG.down}</button>
-                  <button type="button" class="mini-icon-btn" data-edit-opt="${opt.id}" title="Rename, recolor, or delete">${SVG.edit}</button>
+                  <button type="button" class="mini-icon-btn" data-edit-opt="${opt.id}" title="${allowColors ? "Rename, recolor, or delete" : "Rename or delete"}">${SVG.edit}</button>
                 </div>
               </div>
               ${editorHtml}
@@ -1931,7 +2037,7 @@
       try {
         const patch = {
           name: cleanName,
-          color: editDraft.color,
+          color: allowColors ? editDraft.color : "neutral",
         };
         if (isStatus) patch.is_completed = editDraft.is_completed;
         const res = await callApi("update_option", editingOptionId, patch);
@@ -2229,7 +2335,7 @@
       }
       return opts
         .map((opt) => {
-          const st = computeTagStyles(opt.color);
+          const st = computeTagStyles(field === "task_type" ? "neutral" : opt.color);
           const selected = opt.id === selectedId;
           const dotHtml = isStatus
             ? `<span class="tag-dot" style="background:${st.dot};box-shadow:0 0 8px ${st.dotGlow};"></span>`
@@ -2611,7 +2717,7 @@
       }
       return opts
         .map((opt) => {
-          const st = computeTagStyles(opt.color);
+          const st = computeTagStyles(field === "task_type" ? "neutral" : opt.color);
           const selected = opt.id === selectedId;
           const dotHtml = isStatus
             ? `<span class="tag-dot" style="background:${st.dot};box-shadow:0 0 8px ${st.dotGlow};"></span>`
